@@ -1,5 +1,5 @@
 name: "Notify QA Wolf on Deploy"
-description: "Notify QA Wolf after deployment to trigger runs"
+description: "Report a deployment to QA Wolf so your triggers can start runs"
 branding:
   icon: "git-merge"
   color: "purple"
@@ -7,40 +7,52 @@ inputs:
   qawolf-api-key:
     description: "QA Wolf API key. You can find it in the application workspace settings page."
     required: true
-  sha:
-    description: "(May be required depending on your setup). The SHA of the git commit to be tested.  Refer to our official documentation for more details."
-    required: false
-  branch:
-    description: "(May be required depending on your setup). The git branch to be tested.  Refer to our official documentation for more details."
-    required: false
-  deployment-type:
-    description: "(May be required depending on your setup). The trigger deployment type.  Refer to our official documentation for more details."
+  workspace-id:
+    description: "The id of the QA Wolf workspace to report into. You can find it in the application workspace settings page."
+    required: true
+  environment:
+    description: "The name or alias of the QA Wolf environment that was deployed. Creates the environment when none matches, in which case deployment-url is required. When omitted, the deployment is reported into an ephemeral environment named after the pull request, so each pull request gets its own environment without you naming one; required when the event carries no pull request."
     required: false
   deployment-url:
-    description: "(May be required depending on your setup). The URL of the deployment to be tested.  Refer to our official documentation for more details."
+    description: "The URL of the deployment to be tested."
     required: false
-  deduplication-key:
-    description: "An advanced feature to control runs superseding.  Refer to our official documentation for more details."
+  status:
+    description: "The deployment lifecycle status: pending, success, failure or inactive. Only the first success report of a deployment evaluates triggers."
     required: false
+    default: "success"
   ephemeral-environment:
-    description: "Whether the deployment is an ephemeral environment"
+    description: "Set to true when environment names an ephemeral environment that QA Wolf should create for this deployment."
+    required: false
+  base-environment:
+    description: "The name or alias of the environment a created ephemeral environment copies from. Only valid with ephemeral-environment, or when environment is omitted and the per-pull-request environment is derived."
+    required: false
+  deployment-id:
+    description: "Your own identifier for the deployment. Overrides the id derived from the workflow run, attempt, job and environment. Set this when one job definition deploys the same environment more than once at a time, such as a matrix leg, since no CI system exposes which leg is running."
+    required: false
+  sha:
+    description: "The SHA of the deployed commit. Extracted from the event when omitted."
+    required: false
+  branch:
+    description: "The deployed git branch. Extracted from the event when omitted."
     required: false
   commit-url:
-    description: "If you don't have our GitHub application installed, you can pass the commit URL and it will be surfaced in the UI. Refer to our official documentation for more details."
+    description: "A link to the deployed commit, shown in the UI when QA Wolf cannot resolve the commit through your code host integration."
     required: false
   pull-request-number:
-    description: "The pull request number associated with this deployment."
+    description: "The pull request number associated with this deployment. Extracted from the event when omitted."
     required: false
   variables:
-    description: "JSON-formatted environment variables for deployment to be tested. Refer to our official documentation for more details."
+    description: "JSON-formatted environment variables for the runs this deployment requests. Replaces the values stored by earlier reports of the same deployment."
     required: false
   qawolf-base-url:
+    description: "The base URL of the QA Wolf API."
     required: false
-    description: >
-      The base URL of the QA Wolf API.
+    default: "https://app.qawolf.com"
 outputs:
-  run-id:
-    description: "The run ID corresponding to the newly created run. It can be used with ci-greenlight integration."
+  deployment-id:
+    description: "The id of the deployment QA Wolf recorded."
+  deployment-url:
+    description: "The QA Wolf page for the environment's runs, where the runs this deployment starts appear."
 runs:
   using: "node24"
   main: "dist/index.js"

@@ -1,164 +1,137 @@
-import * as core from "@actions/core";
 import * as github from "@actions/github";
+import { z } from "zod";
 
-import type { EphemeralDeployConfig, GitHubDeployConfig } from "@qawolf/ci-sdk";
-import {
-  type EnvironmentVariables,
-  jsonEnvironmentVariablesSchema,
-} from "@qawolf/ci-utils";
+import type { ReportDeploymentParams } from "@qawolf/ci-sdk";
+import { jsonEnvironmentVariablesSchema } from "@qawolf/ci-utils";
 
 import type { RelevantEventData } from "./extractRelevantDataFromEvent/index.js";
+import { optionalInput } from "./optionalInput.js";
+import { resolveEnvironment } from "./resolveEnvironment.js";
 import { urlSchema } from "./types.js";
+
+const defaultQawolfBaseUrl = "https://app.qawolf.com";
+
+const deploymentStatusSchema = z.enum([
+  "pending",
+  "success",
+  "failure",
+  "inactive",
+]);
+
+const pullRequestNumberSchema = z.coerce.number().int().positive();
+
+export type ProviderDeploymentIdSource =
+  | { id: string; kind: "explicit" }
+  | { discriminator: string; kind: "detect" };
+
+export type ValidatedInput = {
+  apiKey: string;
+  providerDeploymentId: ProviderDeploymentIdSource;
+  qawolfBaseUrl: string;
+  report: Omit<ReportDeploymentParams, "providerDeploymentId">;
+};
+
+export type ValidationResult =
+  | ({ isValid: true } & ValidatedInput)
+  | { error: string; isValid: false };
+
+function invalid(error: string): ValidationResult {
+  return { error, isValid: false };
+}
 
 export function validateInput(
   relevantEventData: RelevantEventData | undefined,
-):
-  | {
-      apiKey: string;
-      deployConfig: GitHubDeployConfig | EphemeralDeployConfig;
-      isValid: true;
-      qawolfBaseUrl: string | undefined;
-    }
-  | {
-      error: string;
-      isValid: false;
-    } {
-  const qawolfApiKey = core.getInput("qawolf-api-key", {
-    required: true,
-  });
-  const shaInput =
-    core.getInput("sha", { required: false }) || relevantEventData?.sha;
-  const branchInput =
-    core.getInput("branch", {
-      required: false,
-    }) || relevantEventData?.branch;
-  const deploymentTypeInput =
-    core.getInput("deployment-type", {
-      required: false,
-    }) || undefined;
-  const deploymentUrlInput = core.getInput("deployment-url", {
-    required: false,
-  });
-  const environmentVariablesInput = core.getInput("variables", {
-    required: false,
-  });
-  const ephemeralEnvironmentInput = core
-    .getInput("ephemeral-environment", {
-      required: false,
-    })
-    .trim();
-  const deduplicationKeyInput =
-    core.getInput("deduplication-key", {
-      required: false,
-    }) || undefined;
-  const commitUrlInput =
-    core.getInput("commit-url", {
-      required: false,
-    }) || relevantEventData?.commitUrl;
-  const pullRequestNumberInput =
-    core.getInput("pull-request-number", {
-      required: false,
-    }) || relevantEventData?.pullRequestNumber;
-
-  if (!shaInput && !branchInput && !deploymentTypeInput) {
-    return {
-      error:
-        "At least one of 'sha', 'branch' or 'deployment-type' input must be provided",
-      isValid: false,
-    };
-  }
-
-  let validatedEnvironmentVariables: EnvironmentVariables | undefined;
-  let validatedCommitUrl: string | undefined;
-  let validatedDeploymentUrl: string | undefined;
-
-  if (commitUrlInput) {
-    const result = urlSchema.safeParse(commitUrlInput);
-    if (!result.success) {
-      return {
-        error: "'commit-url' input must be a valid URL",
-        isValid: false,
-      };
-    }
-    validatedCommitUrl = result.data;
-  }
-
-  if (deploymentUrlInput) {
-    const result = urlSchema.safeParse(deploymentUrlInput);
-    if (!result.success) {
-      return {
-        error: "'deployment-url' input must be a valid URL",
-        isValid: false,
-      };
-    }
-    validatedDeploymentUrl = result.data;
-  }
-
-  if (environmentVariablesInput) {
-    const result = jsonEnvironmentVariablesSchema.safeParse(
-      environmentVariablesInput,
+): ValidationResult {
+  const apiKey = optionalInput("qawolf-api-key");
+  if (!apiKey) return invalid("'qawolf-api-key' input is required");
+  const workspaceId = optionalInput("workspace-id");
+  if (!workspaceId) return invalid("'workspace-id' input is required");
+  if (optionalInput("deployment-type")) {
+    return invalid(
+      "'deployment-type' is no longer supported. It named a legacy deployment type; use 'environment' to name the QA Wolf environment that was deployed.",
     );
-    if (!result.success) {
-      return {
-        error: "'variables' input must be a valid JSON string",
-        isValid: false,
-      };
-    }
-    validatedEnvironmentVariables = result.data;
   }
 
-  // NOTE: Returns an empty string if the value is not defined.
-  const rawQawolfBaseUrl = core.getInput("qawolf-base-url").trim();
-  const qawolfBaseUrl = rawQawolfBaseUrl || undefined;
-
-  const baseDeployConfig = {
-    branch: branchInput,
-    commitUrl: validatedCommitUrl,
-    deduplicationKey: deduplicationKeyInput,
-    deploymentType: deploymentTypeInput,
-    deploymentUrl: validatedDeploymentUrl,
-    sha: shaInput,
-    variables: validatedEnvironmentVariables,
-  };
-
-  // An ephemeral deployment is identified by the `ephemeralEnvironment` flag
-  // living on the deploy config itself: attemptNotifyDeploy branches on
-  // `"ephemeralEnvironment" in config`. It also requires a deployment URL.
-  if (ephemeralEnvironmentInput === "true") {
-    if (!validatedDeploymentUrl) {
-      return {
-        error:
-          "'deployment-url' input is required when 'ephemeral-environment' is true",
-        isValid: false,
-      };
-    }
-    return {
-      apiKey: qawolfApiKey,
-      deployConfig: {
-        ...baseDeployConfig,
-        deploymentUrl: validatedDeploymentUrl,
-        ephemeralEnvironment: true,
-      },
-      isValid: true,
-      qawolfBaseUrl,
-    };
+  const status = deploymentStatusSchema.safeParse(
+    optionalInput("status") ?? "success",
+  );
+  if (!status.success) {
+    return invalid(
+      "'status' input must be one of pending, success, failure or inactive",
+    );
   }
+
+  const qawolfBaseUrl = urlSchema.safeParse(
+    optionalInput("qawolf-base-url") ?? defaultQawolfBaseUrl,
+  );
+  if (!qawolfBaseUrl.success)
+    return invalid("'qawolf-base-url' input must be a valid URL");
+
+  const deploymentUrlInput = optionalInput("deployment-url");
+  const deploymentUrl = deploymentUrlInput
+    ? urlSchema.safeParse(deploymentUrlInput)
+    : undefined;
+  if (deploymentUrl && !deploymentUrl.success)
+    return invalid("'deployment-url' input must be a valid URL");
+
+  const commitUrlInput =
+    optionalInput("commit-url") ?? relevantEventData?.commitUrl;
+  const commitUrl = commitUrlInput
+    ? urlSchema.safeParse(commitUrlInput)
+    : undefined;
+  if (commitUrl && !commitUrl.success)
+    return invalid("'commit-url' input must be a valid URL");
+
+  const pullRequestNumberInput =
+    optionalInput("pull-request-number") ??
+    relevantEventData?.pullRequestNumber;
+  const pullRequestNumber =
+    pullRequestNumberInput === undefined
+      ? undefined
+      : pullRequestNumberSchema.safeParse(pullRequestNumberInput);
+  if (pullRequestNumber && !pullRequestNumber.success)
+    return invalid("'pull-request-number' input must be a positive integer");
+
+  const variablesInput = optionalInput("variables");
+  const environmentVariables = variablesInput
+    ? jsonEnvironmentVariablesSchema.safeParse(variablesInput)
+    : undefined;
+  if (environmentVariables && !environmentVariables.success)
+    return invalid("'variables' input must be a valid JSON string");
+
+  const { owner, repo } = github.context.repo;
+  const environment = resolveEnvironment({
+    owner,
+    pullRequestNumber: pullRequestNumber?.data,
+    repository: repo,
+  });
+  if ("error" in environment) return invalid(environment.error);
+
+  const explicitDeploymentId = optionalInput("deployment-id");
+  // The environment joins the id so that two steps of one job, each deploying
+  // a different environment, do not report into one deployment.
+  const providerDeploymentId: ProviderDeploymentIdSource = explicitDeploymentId
+    ? { id: explicitDeploymentId, kind: "explicit" }
+    : { discriminator: environment.name, kind: "detect" };
 
   return {
-    apiKey: qawolfApiKey,
-    deployConfig: {
-      ...baseDeployConfig,
-      hostingService: "GitHub",
-      pullRequestNumber:
-        pullRequestNumberInput !== undefined
-          ? Number(pullRequestNumberInput)
-          : undefined,
-      repository: {
-        name: github.context.repo.repo,
-        owner: github.context.repo.owner,
-      },
-    },
+    apiKey,
     isValid: true,
-    qawolfBaseUrl,
+    providerDeploymentId,
+    qawolfBaseUrl: qawolfBaseUrl.data,
+    report: {
+      deployTarget: deploymentUrl?.data,
+      environment,
+      environmentVariables: environmentVariables?.data,
+      metadata: {
+        commitSha: optionalInput("sha") ?? relevantEventData?.sha,
+        commitUrl: commitUrl?.data,
+        pullRequestNumber: pullRequestNumber?.data,
+        ref: optionalInput("branch") ?? relevantEventData?.branch,
+        repository: `${owner}/${repo}`,
+      },
+      status: status.data,
+      workspaceId,
+    },
   };
 }

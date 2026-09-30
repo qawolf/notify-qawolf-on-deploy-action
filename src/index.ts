@@ -1,12 +1,13 @@
 import * as core from "@actions/core";
 import * as github from "@actions/github";
 
-import { makeQaWolfSdk } from "@qawolf/ci-sdk";
+import { detectProviderDeploymentId, makeQaWolfSdk } from "@qawolf/ci-sdk";
 import { coreLogDriver, stringifyUnknown } from "@qawolf/ci-utils";
 
 import packageJson from "../package.json" with { type: "json" };
 
 import { extractRelevantDataFromEvent } from "./extractRelevantDataFromEvent/index.js";
+import { runAction } from "./runAction.js";
 import { validateInput } from "./validateInput.js";
 
 async function runGitHubAction() {
@@ -19,51 +20,27 @@ async function runGitHubAction() {
     core.setFailed(`Action input is invalid: ${validationResult.error}`);
     return;
   }
-  const { apiKey, deployConfig, qawolfBaseUrl } = validationResult;
-  const { attemptNotifyDeploy } = makeQaWolfSdk(
-    {
-      apiKey,
-      serviceBase: qawolfBaseUrl,
-      userAgent: `notify-qawolf-on-deploy-action/${packageJson.version}`,
-    },
-    {
-      // Replace default log driver with core logging.
-      log: coreLogDriver,
-    },
+  const { apiKey, qawolfBaseUrl } = validationResult;
+  const userAgent = `notify-qawolf-on-deploy-action/${packageJson.version}`;
+  const { deployment } = makeQaWolfSdk(
+    { apiKey, serviceBase: qawolfBaseUrl, userAgent },
+    { log: coreLogDriver },
   );
-  core.info("Attempting to notify QA Wolf of deployment.");
-  const deployResult = await attemptNotifyDeploy(deployConfig);
-  if (deployResult.outcome === "aborted") {
-    core.setFailed(
-      `Failed to reach QA Wolf API with reason "${deployResult.abortReason}" ${
-        deployResult.httpStatus
-          ? `, HTTP status ${deployResult.httpStatus}`
-          : ""
-      }.`,
-    );
+
+  const outcome = await runAction(validationResult, {
+    detectProviderDeploymentId,
+    log: coreLogDriver,
+    reportStatus: deployment.reportStatus,
+  });
+  if (outcome.outcome === "failed") {
+    core.setFailed(outcome.message);
     return;
   }
-  if (deployResult.outcome === "failed") {
-    core.setFailed(
-      `Failed notifying QA Wolf of deployment with reason "${deployResult.failReason}"`,
-    );
-    return;
-  }
-  if (deployResult.outcome === "skipped") {
-    // No trigger matched this deployment. This is deterministic given the
-    // current configuration, so it is a skip rather than a failure: the step
-    // passes without producing a run. WIZ-10858 tracks a fuller audit of this
-    // action's behavior.
-    core.info(
-      deployResult.skippedDeployment
-        ? `No QA Wolf run was created for this deployment: ${deployResult.skippedDeployment.message}`
-        : "No QA Wolf run was created for this deployment because no trigger matched. Nothing to test.",
-    );
-    return;
-  }
-  const { environmentId, runId } = deployResult;
-  core.setOutput("environment-id", environmentId);
-  core.setOutput("run-id", runId);
+  core.info(
+    `QA Wolf reported deployment ${outcome.deployment.id}. Triggers are evaluated after this step returns; any runs it starts show up on the environment's runs page: ${outcome.deployment.url}`,
+  );
+  core.setOutput("deployment-id", outcome.deployment.id);
+  core.setOutput("deployment-url", outcome.deployment.url);
 }
 
 runGitHubAction().catch((error) => {

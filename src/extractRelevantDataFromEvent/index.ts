@@ -1,11 +1,14 @@
 import * as core from "@actions/core";
 import * as github from "@actions/github";
-import type {
-  DeploymentStatusCreatedEvent,
-  MergeGroupEvent,
-  PullRequestEvent,
-  PushEvent,
-} from "@octokit/webhooks-types";
+import type { components } from "@octokit/openapi-webhooks-types";
+
+type DeploymentStatusCreatedEvent =
+  components["schemas"]["webhook-deployment-status-created"];
+type MergeGroupEvent = components["schemas"][keyof components["schemas"] &
+  `webhook-merge-group-${string}`];
+type PullRequestEvent = components["schemas"][keyof components["schemas"] &
+  `webhook-pull-request-${string}`];
+type PushEvent = components["schemas"]["webhook-push"];
 
 import { env } from "../env.js";
 

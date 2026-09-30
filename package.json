@@ -1,16 +1,16 @@
 {
   "name": "@qawolf/notify-qawolf-on-deploy-action",
-  "version": "v2.0.1",
+  "version": "v3.0.0",
   "private": false,
-  "sideEffects": false,
   "type": "module",
+  "sideEffects": false,
   "main": "dist/index.js",
   "scripts": {
     "build": "rm -rf ./dist && node esbuild.mjs",
-    "lint:ci": "npm run lint:non-fixable; NON_FIXABLE_EXIT=$?; npm run lint:fixable && exit $NON_FIXABLE_EXIT",
-    "lint:dev": "npm run lint:fixable",
-    "lint:fixable": "eslint . --ext cjs,cts,js,jsx,mjs,ts,tsx --fix --quiet && prettier --log-level=warn --write .",
-    "lint:non-fixable": "dpdm --exit-code circular:1 --no-tree --no-warning --transform --include='.*' --exclude='/(dist|node_modules)/' '**/*'",
+    "lint:ci": "npm run lint:first-half; FIRST_HALF_EXIT=$?; npm run lint:second-half && exit $FIRST_HALF_EXIT",
+    "lint:dev": "npm run lint:first-half",
+    "lint:first-half": "oxlint . --fix --quiet --report-unused-disable-directives --type-aware && oxfmt --write .",
+    "lint:second-half": "rev-dep config run",
     "test": "NODE_OPTIONS=\"--experimental-vm-modules\" NODE_NO_WARNINGS=1 jest --passWithNoTests",
     "test:watch": "npm run test -- --watch",
     "tsc:check": "tsc"
@@ -18,16 +18,17 @@
   "dependencies": {
     "@actions/core": "^2.0.3",
     "@actions/github": "^9.1.1",
-    "@octokit/webhooks-types": "^7.6.1",
-    "@qawolf/ci-sdk": "*",
+    "@octokit/openapi-webhooks-types": "^12.1.0",
+    "@qawolf/ci-sdk": ">=3.1.0",
     "@qawolf/ci-utils": "*",
+    "slugify": "^1.6.9",
     "tslib": "^2.6.2",
     "zod": "^4.1.11"
   },
   "devDependencies": {
-    "esbuild": "^0.28.1"
+    "esbuild": "^0.28.2"
   },
   "engines": {
-    "node": ">=22.22.0 <25"
+    "node": ">=24.14.1 <25"
   }
 }

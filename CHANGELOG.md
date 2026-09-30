@@ -1,3 +1,20 @@
+## v3.0.0
+
+The action now reports deployments through the public `deployment.reportStatus` API, which is what QA Wolf triggers evaluate. `v2` keeps reporting through the legacy deploy webhook, which only legacy triggers see. Read the [upgrade guide](./README.md#upgrading-from-v2) before bumping.
+
+Breaking changes:
+
+- **Your workspace needs triggers before you upgrade.** A deployment reported by `v3` is evaluated by your workspace's triggers, never by legacy triggers, and a deployment is evaluated only once. A workspace that upgrades before creating its triggers gets no runs, and the step still passes, because reporting a deployment nothing matches is not an error.
+- New required input `workspace-id`.
+- New input `environment`, the name or alias of the deployed QA Wolf environment. Omit it on a pull request event and the action reports into an ephemeral environment named after the repository and the pull request number, such as `acme-shop-pr-123`, which is the name QA Wolf's legacy pull request testing used, so existing pull request environments are reused. It is required when the event carries no pull request.
+- Removed input `deployment-type`. It named a legacy deployment type, which the public API has no notion of. Rename it to `environment` and check the value: `environment` names an environment, and a name that matches none creates one, so an old deployment type carried across unchanged can create an environment you did not intend. The action rejects `deployment-type` rather than guessing.
+- Removed output `run-id`. Runs are started asynchronously after the report, so there is no run id to return. The new outputs are `deployment-id` and `deployment-url`. A workflow that polls the CI greenlight status with `run-id` must stay on `v2` until a replacement wait step ships.
+- Removed the undeclared output `environment-id`.
+- Removed input `deduplication-key`. Reports that share a deployment id update one deployment, and the action derives that id from the workflow run, attempt, job and environment, so a re-run of a job reports a new deployment.
+- The action fails, instead of passing with a message, when QA Wolf refuses the report.
+
+New inputs: `status`, `base-environment` and `deployment-id`. `qawolf-base-url` now defaults to `https://app.qawolf.com`.
+
 ## v2.0.1
 
 - Fix the `ephemeral-environment` input being ignored. Ephemeral deployments are now notified as ephemeral instead of as a regular GitHub deployment, and `deployment-url` is required when `ephemeral-environment` is `true`.

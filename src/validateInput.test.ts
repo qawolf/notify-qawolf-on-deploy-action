@@ -1,195 +1,137 @@
 import { jest } from "@jest/globals";
 
 import { mockContext } from "./extractRelevantDataFromEvent/test-setup.js";
+import {
+  mockActionsCore,
+  mockInputs,
+  mockWarning,
+} from "./validateInput.test-setup.js";
 
-const defaultInputs = {
-  branch: "main",
-  "commit-url": "https://github.com/owner/repo/commit",
-  "deduplication-key": "test-key",
-  "deployment-type": "production",
-  "deployment-url": "https://example.com",
-  "ephemeral-environment": "test-env",
-  "pull-request-number": "123",
-  "qawolf-api-key": "test-api-key",
-  "qawolf-base-url": "https://qawolf.com",
-  sha: "test-sha",
-  variables: JSON.stringify({ key: "value" }),
-};
-
-jest.unstable_mockModule("@actions/github", () => ({
-  context: mockContext,
-}));
-const mockGetInput = jest.fn<(name: string) => any>();
-jest.unstable_mockModule("@actions/core", () => ({
-  error: jest.fn(),
-  getInput: mockGetInput,
-  info: jest.fn(),
-  warning: jest.fn(),
-}));
+jest.unstable_mockModule("@actions/github", () => ({ context: mockContext }));
+jest.unstable_mockModule("@actions/core", () => mockActionsCore);
 
 const { validateInput } = await import("./validateInput.js");
 
 describe("validateInput", () => {
-  const mockInputs = (overrides: Record<string, string | undefined> = {}) => {
-    mockGetInput.mockImplementation((name) => {
-      return name in overrides
-        ? overrides[name]
-        : defaultInputs[name as keyof typeof defaultInputs];
+  it("builds the report from every input", () => {
+    mockInputs();
+    expect(validateInput(undefined)).toEqual({
+      apiKey: "test-api-key",
+      isValid: true,
+      providerDeploymentId: { discriminator: "staging", kind: "detect" },
+      qawolfBaseUrl: "https://qawolf.example",
+      report: {
+        deployTarget: "https://example.com",
+        environment: { name: "staging" },
+        environmentVariables: { key: "value" },
+        metadata: {
+          commitSha: "test-sha",
+          commitUrl: "https://github.com/owner/repo/commit/abc",
+          pullRequestNumber: 123,
+          ref: "main",
+          repository: "owner/repo",
+        },
+        status: "success",
+        workspaceId: "workspace-1",
+      },
     });
-  };
-
-  beforeEach(() => {
-    jest.clearAllMocks();
+    expect(mockWarning).not.toHaveBeenCalled();
   });
 
-  it("should return error when required inputs are missing", () => {
-    mockInputs({
-      branch: "",
-      "deployment-type": "",
-      "qawolf-api-key": "",
-      sha: "",
-    });
-    const result = validateInput(undefined);
-
-    expect(result).toEqual({
-      error:
-        "At least one of 'sha', 'branch' or 'deployment-type' input must be provided",
-      isValid: false,
-    });
-  });
-
-  it("should validate with minimal required inputs", () => {
+  it("falls back to the event data and the default base url", () => {
     mockInputs({
       branch: "",
       "commit-url": "",
-      "deduplication-key": "",
-      "deployment-type": "",
-      "deployment-url": "",
       "pull-request-number": "",
       "qawolf-base-url": "",
+      sha: "",
+    });
+    const result = validateInput({
+      branch: "feature/branch",
+      commitUrl: "https://github.com/owner/repo/commit/def",
+      pullRequestNumber: 456,
+      sha: "def",
+    });
+    if (!result.isValid) throw Error(result.error);
+
+    expect(result.qawolfBaseUrl).toEqual("https://app.qawolf.com");
+    expect(result.report.metadata).toEqual({
+      commitSha: "def",
+      commitUrl: "https://github.com/owner/repo/commit/def",
+      pullRequestNumber: 456,
+      ref: "feature/branch",
+      repository: "owner/repo",
+    });
+  });
+
+  it("leaves the metadata the event does not carry undefined", () => {
+    mockInputs({
+      branch: "",
+      "commit-url": "",
+      "deployment-url": "",
+      "pull-request-number": "",
+      sha: "",
       variables: "",
     });
     const result = validateInput(undefined);
+    if (!result.isValid) throw Error(result.error);
 
-    expect(result).toEqual({
-      apiKey: "test-api-key",
-      deployConfig: {
-        branch: undefined,
+    expect(result.report).toEqual({
+      deployTarget: undefined,
+      environment: { name: "staging" },
+      environmentVariables: undefined,
+      metadata: {
+        commitSha: undefined,
         commitUrl: undefined,
-        deduplicationKey: undefined,
-        deploymentType: undefined,
-        deploymentUrl: undefined,
-        hostingService: "GitHub",
         pullRequestNumber: undefined,
-        repository: {
-          name: "repo",
-          owner: "owner",
-        },
-        sha: "test-sha",
-        variables: undefined,
+        ref: undefined,
+        repository: "owner/repo",
       },
-      isValid: true,
-      qawolfBaseUrl: undefined,
+      status: "success",
+      workspaceId: "workspace-1",
     });
   });
 
-  it("should validate deployment URL", () => {
-    mockInputs({ "deployment-url": "invalid-url" });
-    const result = validateInput(undefined);
-
-    expect(result).toEqual({
-      error: "'deployment-url' input must be a valid URL",
-      isValid: false,
-    });
-  });
-
-  it("should validate with all inputs", () => {
-    mockInputs();
-    const result = validateInput(undefined);
-
-    expect(result).toEqual({
-      apiKey: "test-api-key",
-      deployConfig: {
-        branch: "main",
-        commitUrl: "https://github.com/owner/repo/commit",
-        deduplicationKey: "test-key",
-        deploymentType: "production",
-        deploymentUrl: "https://example.com",
-        hostingService: "GitHub",
-        pullRequestNumber: 123,
-        repository: {
-          name: "repo",
-          owner: "owner",
-        },
-        sha: "test-sha",
-        variables: { key: "value" },
-      },
-      isValid: true,
-      qawolfBaseUrl: "https://qawolf.com",
-    });
-  });
-
-  // attemptNotifyDeploy branches on `"ephemeralEnvironment" in config`, so the
-  // flag must live inside deployConfig (not on the result wrapper), and the
-  // config must not be GitHub-shaped.
-  it("should build an ephemeral deploy config when ephemeral-environment is true", () => {
-    mockInputs({ "ephemeral-environment": "true" });
-    const result = validateInput(undefined);
-    if (!result.isValid) throw Error("expected valid input");
-
-    expect("ephemeralEnvironment" in result.deployConfig).toBe(true);
-    expect(result.deployConfig.deploymentUrl).toBe("https://example.com");
-    expect(result).not.toHaveProperty("ephemeralEnvironment");
-    expect(result.deployConfig).not.toHaveProperty("hostingService");
-  });
-
-  it("should reject ephemeral-environment without a deployment-url", () => {
-    mockInputs({ "deployment-url": "", "ephemeral-environment": "true" });
-    const result = validateInput(undefined);
-
-    expect(result).toEqual({
-      error:
-        "'deployment-url' input is required when 'ephemeral-environment' is true",
-      isValid: false,
-    });
-  });
-
-  it("should validate using extracted relevant event data", () => {
+  it("requests an ephemeral environment with its base", () => {
     mockInputs({
-      branch: "",
-      "commit-url": "",
-      "pull-request-number": "",
-      sha: "",
+      "base-environment": "staging",
+      environment: "pr-123",
+      "ephemeral-environment": "true",
     });
+    const result = validateInput(undefined);
+    if (!result.isValid) throw Error(result.error);
 
-    const relevantEventData = {
-      branch: "feature/branch",
-      commitUrl: "https://github.com/owner/repo/commit/abc123",
-      pullRequestNumber: 456,
-      sha: "abc123",
-    };
+    expect(result.report.environment).toEqual({
+      baseEphemeralEnvironment: "staging",
+      ephemeral: true,
+      name: "pr-123",
+    });
+  });
 
-    const result = validateInput(relevantEventData);
+  it("derives the per-pull-request environment when none is named", () => {
+    mockInputs({ environment: "", "pull-request-number": "77" });
+    const result = validateInput(undefined);
+    if (!result.isValid) throw Error(result.error);
 
-    expect(result).toEqual({
-      apiKey: "test-api-key",
-      deployConfig: {
-        branch: "feature/branch",
-        commitUrl: "https://github.com/owner/repo/commit/abc123",
-        deduplicationKey: "test-key",
-        deploymentType: "production",
-        deploymentUrl: "https://example.com",
-        hostingService: "GitHub",
-        pullRequestNumber: 456,
-        repository: {
-          name: "repo",
-          owner: "owner",
-        },
-        sha: "abc123",
-        variables: { key: "value" },
-      },
-      isValid: true,
-      qawolfBaseUrl: "https://qawolf.com",
+    expect(result.report.environment).toEqual({
+      baseEphemeralEnvironment: undefined,
+      ephemeral: true,
+      name: "owner-repo-pr-77",
+    });
+    expect(result.providerDeploymentId).toEqual({
+      discriminator: "owner-repo-pr-77",
+      kind: "detect",
+    });
+  });
+
+  it("takes an explicit deployment id over detection", () => {
+    mockInputs({ "deployment-id": "vercel_dpl_123" });
+    const result = validateInput(undefined);
+    if (!result.isValid) throw Error(result.error);
+
+    expect(result.providerDeploymentId).toEqual({
+      id: "vercel_dpl_123",
+      kind: "explicit",
     });
   });
 });
