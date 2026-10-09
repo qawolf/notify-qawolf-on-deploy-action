@@ -26,6 +26,9 @@ inputs:
   base-environment:
     description: "The name or alias of the environment a created ephemeral environment copies from. Only valid with ephemeral-environment, or when environment is omitted and the per-pull-request environment is derived."
     required: false
+  service:
+    description: "Which application this deployment deployed, such as android or ios, when several services deploy into one environment. Triggers match it with a service pattern. A report that omits it keeps the value stored by earlier reports of the same deployment."
+    required: false
   deployment-id:
     description: "Your own identifier for the deployment. Overrides the id derived from the workflow run, attempt, job and environment. Set this when one job definition deploys the same environment more than once at a time, such as a matrix leg, since no CI system exposes which leg is running."
     required: false

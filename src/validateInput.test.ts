@@ -31,6 +31,7 @@ describe("validateInput", () => {
           ref: "main",
           repository: "owner/repo",
         },
+        service: undefined,
         status: "success",
         workspaceId: "workspace-1",
       },
@@ -87,6 +88,7 @@ describe("validateInput", () => {
         ref: undefined,
         repository: "owner/repo",
       },
+      service: undefined,
       status: "success",
       workspaceId: "workspace-1",
     });
@@ -122,6 +124,14 @@ describe("validateInput", () => {
       discriminator: "owner-repo-pr-77",
       kind: "detect",
     });
+  });
+
+  it("reports the deployed service", () => {
+    mockInputs({ service: "android" });
+    const result = validateInput(undefined);
+    if (!result.isValid) throw Error(result.error);
+
+    expect(result.report.service).toEqual("android");
   });
 
   it("takes an explicit deployment id over detection", () => {

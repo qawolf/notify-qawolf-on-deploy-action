@@ -130,6 +130,7 @@ export function validateInput(
         ref: optionalInput("branch") ?? relevantEventData?.branch,
         repository: `${owner}/${repo}`,
       },
+      service: optionalInput("service"),
       status: status.data,
       workspaceId,
     },

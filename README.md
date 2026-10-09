@@ -51,13 +51,21 @@ Omit it, or send a value that matches no environment, and QA Wolf copies the env
 
 JSON-formatted environment variables for the runs this deployment requests. Sending them replaces the values stored by earlier reports of the same deployment; omitting them keeps those values.
 
+### `service`
+
+Which application this deployment deployed, such as `android` or `ios`, when several of them deploy into one environment. A trigger matches it with a service pattern, so it is how a pipeline that ships more than one application separates them when a build is not a place and has no URL to tell it apart.
+
+A report that omits it keeps the value stored by earlier reports of the same deployment.
+
+Two legs that report different services still need different deployment ids to both evaluate triggers, because only a deployment's first `success` report does. See `deployment-id`.
+
 ### `deployment-id`
 
 Your own identifier for the deployment, for example a hosting provider's deployment id. Reports that share an id update one deployment, and only the first `success` report evaluates triggers, so never pass a constant.
 
 When omitted, the action derives the id from the workflow run id, the run attempt, the job and the environment. That makes every job, every re-run and every environment a distinct deployment, so a re-run of a failed job starts runs again. An environment name too long to fit the id's 255 characters is carried as a short digest of itself.
 
-Set it when one job definition deploys the same environment more than once at a time, such as a `strategy.matrix` leg: every leg shares the job name, and no CI system exposes which leg is running, so without an id of your own they report into one deployment.
+Set it when one job definition deploys the same environment more than once at a time, such as a `strategy.matrix` leg. The derived id is composed from the workflow run, the run attempt and the job name, and every leg of a matrix shares all three, so without an id of your own the legs report into one deployment, only the first `success` evaluates triggers, and the rest start nothing while the workflow stays green. See [deploying from a matrix](#deploying-from-a-matrix).
 
 ### `qawolf-base-url`
 
@@ -256,7 +264,7 @@ jobs:
 
 ### Deploying from a matrix
 
-Every leg of a `strategy.matrix` shares the job name. When the legs deploy different environments they are already distinct; when they deploy the same one, give each leg its own `deployment-id`:
+Every leg of a `strategy.matrix` shares the job name. When the legs deploy different environments they are already distinct; when they deploy the same one, compose a `deployment-id` that ends in the matrix value:
 
 ```yml
 jobs:
@@ -271,7 +279,30 @@ jobs:
           qawolf-api-key: "${{ secrets.QAWOLF_API_KEY }}"
           workspace-id: "your-workspace-id"
           environment: staging
-          deployment-id: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.region }}
+          deployment-id: "${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}:${{ matrix.region }}"
+```
+
+**Keep all four parts.** `github.run_attempt` is the one that looks redundant and is not: re-running the workflow keeps `github.run_id` and increments `github.run_attempt`, so an id without it makes the re-run report into the deployment the original already reported. Only a deployment's first `success` report evaluates triggers, so that re-run would start no runs at all, and the step would still pass. `github.job` keeps two jobs that deploy the same environment apart, and the matrix value is what separates the legs.
+
+**Keep the colon before the matrix value.** A job id may contain a hyphen and so may a matrix value, so joining those last two parts with one would let job `deploy-web` with region `us` compose the same id as job `deploy` with region `web-us`: two deployments collapsing into one, where the second `success` report evaluates no triggers and the step still passes — the very failure this id exists to prevent. A colon cannot appear in a job id at all, so the first colon always marks where the job ends and the matrix value begins, whatever that value contains. The earlier parts stay hyphenated because the run id and the attempt are digits, which matches the id the action derives for itself.
+
+A mobile pipeline is the same shape, with the platform as the service as well as the last part of the id, so one trigger can match `android` and another `ios`:
+
+```yml
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        platform: [android, ios]
+    steps:
+      - uses: qawolf/notify-qawolf-on-deploy-action@v3
+        with:
+          qawolf-api-key: "${{ secrets.QAWOLF_API_KEY }}"
+          workspace-id: "your-workspace-id"
+          environment: mobile-staging
+          service: ${{ matrix.platform }}
+          deployment-id: "${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}:${{ matrix.platform }}"
 ```
 
 ### Reading the outputs from a subsequent step (optional)

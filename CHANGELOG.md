@@ -1,3 +1,7 @@
+## v3.1.0
+
+- New input `service`, which names the application this deployment deployed, such as `android` or `ios`, when several of them deploy into one environment. A trigger matches it with a service pattern. A report that omits it keeps the value stored by earlier reports of the same deployment.
+
 ## v3.0.0
 
 The action now reports deployments through the public `deployment.reportStatus` API, which is what QA Wolf triggers evaluate. `v2` keeps reporting through the legacy deploy webhook, which only legacy triggers see. Read the [upgrade guide](./README.md#upgrading-from-v2) before bumping.
