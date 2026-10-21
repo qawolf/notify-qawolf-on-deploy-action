@@ -43,6 +43,23 @@ describe("validateInput rejections", () => {
     );
   });
 
+  it("rejects more than 20 distinct builds", () => {
+    const builds = Array.from({ length: 21 }, (_, index) => `build_${index}`);
+    expectRejection(
+      { builds: builds.join("\n") },
+      "'builds' input lists 21 builds, but a deployment takes at most 20",
+    );
+  });
+
+  it("accepts 20 builds, counting a repeated one once", () => {
+    const builds = Array.from({ length: 20 }, (_, index) => `build_${index}`);
+    mockInputs({ builds: [...builds, "build_0"].join(",") });
+    const result = validateInput(undefined);
+    if (!result.isValid) throw Error(result.error);
+
+    expect(result.report.builds).toEqual(builds);
+  });
+
   it("rejects an unknown status", () => {
     expectRejection(
       { status: "deployed" },

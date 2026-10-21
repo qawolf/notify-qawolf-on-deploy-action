@@ -20,6 +20,13 @@ const deploymentStatusSchema = z.enum([
 
 const pullRequestNumberSchema = z.coerce.number().int().positive();
 
+const maxBuilds = 20;
+
+function parseBuildIds(input: string | undefined): string[] {
+  if (!input) return [];
+  return [...new Set(input.split(/[\s,]+/).filter(Boolean))];
+}
+
 export type ProviderDeploymentIdSource =
   | { id: string; kind: "explicit" }
   | { discriminator: string; kind: "detect" };
@@ -99,6 +106,13 @@ export function validateInput(
   if (environmentVariables && !environmentVariables.success)
     return invalid("'variables' input must be a valid JSON string");
 
+  const buildIds = parseBuildIds(optionalInput("builds"));
+  if (buildIds.length > maxBuilds) {
+    return invalid(
+      `'builds' input lists ${buildIds.length} builds, but a deployment takes at most ${maxBuilds}`,
+    );
+  }
+
   const { owner, repo } = github.context.repo;
   const environment = resolveEnvironment({
     owner,
@@ -120,6 +134,7 @@ export function validateInput(
     providerDeploymentId,
     qawolfBaseUrl: qawolfBaseUrl.data,
     report: {
+      builds: buildIds.length > 0 ? buildIds : undefined,
       deployTarget: deploymentUrl?.data,
       environment,
       environmentVariables: environmentVariables?.data,

@@ -3,6 +3,7 @@ import { jest } from "@jest/globals";
 export const defaultInputs: Record<string, string> = {
   "base-environment": "",
   branch: "main",
+  builds: "",
   "commit-url": "https://github.com/owner/repo/commit/abc",
   "deployment-id": "",
   "deployment-url": "https://example.com",

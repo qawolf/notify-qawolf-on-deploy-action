@@ -21,6 +21,7 @@ describe("validateInput", () => {
       providerDeploymentId: { discriminator: "staging", kind: "detect" },
       qawolfBaseUrl: "https://qawolf.example",
       report: {
+        builds: undefined,
         deployTarget: "https://example.com",
         environment: { name: "staging" },
         environmentVariables: { key: "value" },
@@ -78,6 +79,7 @@ describe("validateInput", () => {
     if (!result.isValid) throw Error(result.error);
 
     expect(result.report).toEqual({
+      builds: undefined,
       deployTarget: undefined,
       environment: { name: "staging" },
       environmentVariables: undefined,
@@ -132,6 +134,36 @@ describe("validateInput", () => {
     if (!result.isValid) throw Error(result.error);
 
     expect(result.report.service).toEqual("android");
+  });
+
+  it("reports the builds split on commas, newlines and spaces", () => {
+    mockInputs({ builds: "build_1,build_2\nbuild_3 build_4, \n build_5\n" });
+    const result = validateInput(undefined);
+    if (!result.isValid) throw Error(result.error);
+
+    expect(result.report.builds).toEqual([
+      "build_1",
+      "build_2",
+      "build_3",
+      "build_4",
+      "build_5",
+    ]);
+  });
+
+  it("reports a build listed twice once", () => {
+    mockInputs({ builds: "build_1\nbuild_2,build_1" });
+    const result = validateInput(undefined);
+    if (!result.isValid) throw Error(result.error);
+
+    expect(result.report.builds).toEqual(["build_1", "build_2"]);
+  });
+
+  it("omits the builds when the input is empty or only separators", () => {
+    mockInputs({ builds: " , \n" });
+    const result = validateInput(undefined);
+    if (!result.isValid) throw Error(result.error);
+
+    expect(result.report.builds).toBeUndefined();
   });
 
   it("takes an explicit deployment id over detection", () => {

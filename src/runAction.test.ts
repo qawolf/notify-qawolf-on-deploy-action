@@ -57,6 +57,27 @@ describe("runAction", () => {
     });
   });
 
+  it("reports the builds of the deployment", async () => {
+    const deps = makeDependencies();
+
+    await runAction(
+      { ...input, report: { ...input.report, builds: ["build_1", "build_2"] } },
+      deps,
+    );
+
+    expect(deps.reportStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ builds: ["build_1", "build_2"] }),
+    );
+  });
+
+  it("sends no builds when the report has none", async () => {
+    const deps = makeDependencies();
+
+    await runAction(input, deps);
+
+    expect(deps.reportStatus.mock.calls[0]?.[0]).not.toHaveProperty("builds");
+  });
+
   it("uses an explicit deployment id without detection", async () => {
     const deps = makeDependencies();
 

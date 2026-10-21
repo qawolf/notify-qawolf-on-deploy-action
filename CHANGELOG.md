@@ -1,3 +1,7 @@
+## v3.2.0
+
+- New input `builds`, the ids of the builds this deployment ships, separated by newlines or commas, such as the `build-id` output of `qawolf/upload-build-action`. The runs the deployment starts install them, and a later upload to the environment does not change that. A report that omits it keeps the builds stored by earlier reports of the same deployment.
+
 ## v3.1.0
 
 - New input `service`, which names the application this deployment deployed, such as `android` or `ios`, when several of them deploy into one environment. A trigger matches it with a service pattern. A report that omits it keeps the value stored by earlier reports of the same deployment.

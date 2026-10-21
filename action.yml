@@ -29,6 +29,9 @@ inputs:
   service:
     description: "Which application this deployment deployed, such as android or ios, when several services deploy into one environment. Triggers match it with a service pattern. A report that omits it keeps the value stored by earlier reports of the same deployment."
     required: false
+  builds:
+    description: "The ids of the builds this deployment ships, separated by newlines or commas, such as the build-id output of qawolf/upload-build-action. Runs this deployment starts install them, and a later upload to the environment does not change that. At most 20. A report that omits it keeps the builds stored by earlier reports of the same deployment."
+    required: false
   deployment-id:
     description: "Your own identifier for the deployment. Overrides the id derived from the workflow run, attempt, job and environment. Set this when one job definition deploys the same environment more than once at a time, such as a matrix leg, since no CI system exposes which leg is running."
     required: false

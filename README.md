@@ -59,6 +59,14 @@ A report that omits it keeps the value stored by earlier reports of the same dep
 
 Two legs that report different services still need different deployment ids to both evaluate triggers, because only a deployment's first `success` report does. See `deployment-id`.
 
+### `builds`
+
+The ids of the builds this deployment ships, separated by newlines or commas. Use the `build-id` output of `qawolf/upload-build-action`. The runs this deployment starts install these builds. Without it, a run installs the newest build of its environment when the suite starts, and an upload that lands in between changes what it tests.
+
+Repeated ids count once, and a deployment takes at most 20 builds. Every id must be a build of your workspace that has not been deleted, or QA Wolf refuses the report.
+
+A report that omits it keeps the builds stored by earlier reports of the same deployment. A mobile deployment has no URL, so it reports `builds` and `service` without `deployment-url`, as long as `environment` names an existing environment. See [deploying a build](#deploying-a-build).
+
 ### `deployment-id`
 
 Your own identifier for the deployment, for example a hosting provider's deployment id. Reports that share an id update one deployment, and only the first `success` report evaluates triggers, so never pass a constant.
@@ -303,6 +311,46 @@ jobs:
           environment: mobile-staging
           service: ${{ matrix.platform }}
           deployment-id: "${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}:${{ matrix.platform }}"
+```
+
+### Deploying a build
+
+Upload the build to the environment, then report it with the deployment, so the runs it starts install exactly this build. Uploading to the environment also makes the build its latest, which the QA Wolf editor, AI and later runs use, and, on a static environment, keeps its file from expiring while it is the latest.
+
+Omit `environment` from the upload step only for a build that must not become the environment's latest. Then only the runs of this deployment install it, the editor and AI keep using the previous build, and its file expires with the storage's retention, so re-running the deployment after that skips the build.
+
+```yml
+name: Build and Notify QA Wolf
+on: push
+jobs:
+  deploy-android:
+    runs-on: ubuntu-latest
+    steps:
+      # ... build the app
+      - name: Upload the build to QA Wolf
+        id: upload-build
+        uses: qawolf/upload-build-action@v1
+        with:
+          qawolf-api-key: "${{ secrets.QAWOLF_API_KEY }}"
+          workspace-id: "your-workspace-id"
+          input-file-path: "app/build/outputs/apk/release/app-release.apk"
+          environment: mobile-staging
+      - name: Notify QA Wolf of deployment
+        uses: qawolf/notify-qawolf-on-deploy-action@v3
+        with:
+          qawolf-api-key: "${{ secrets.QAWOLF_API_KEY }}"
+          workspace-id: "your-workspace-id"
+          environment: mobile-staging
+          service: android
+          builds: ${{ steps.upload-build.outputs.build-id }}
+```
+
+To ship an Android and an iOS build in one deployment, list both ids, one per line or separated by commas:
+
+```yml
+builds: |
+  ${{ steps.android.outputs.build-id }}
+  ${{ steps.ios.outputs.build-id }}
 ```
 
 ### Reading the outputs from a subsequent step (optional)
