@@ -1,3 +1,7 @@
+## v3.3.0
+
+- New input `send-changes`. Set it to `true` and the action sends the deployment's changes, the commits and pull requests it ships, so QA Wolf can pick the flows that test what changed, even for commits pushed straight to a branch or repositories its code host integration doesn't read. It compares the commit QA Wolf last saw deployed to the environment with the deployed one through your GitHub server's API, using the workflow's `GITHUB_TOKEN`, so it needs no checkout. When it can't compare, it sends the commits the `push` event lists. A problem collecting the changes never fails the step: the deployment is still reported, without them. It defaults to `false`, so workflows that don't set it work exactly as before. See [sending the deployment's changes](./README.md#sending-the-deployments-changes).
+
 ## v3.2.0
 
 - New input `builds`, the ids of the builds this deployment ships, separated by newlines or commas, such as the `build-id` output of `qawolf/upload-build-action`. The runs the deployment starts install them, and a later upload to the environment does not change that. A report that omits it keeps the builds stored by earlier reports of the same deployment.

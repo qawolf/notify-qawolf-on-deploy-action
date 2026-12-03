@@ -6,7 +6,10 @@ import { jsonEnvironmentVariablesSchema } from "@qawolf/ci-utils";
 
 import type { RelevantEventData } from "./extractRelevantDataFromEvent/index.js";
 import { optionalInput } from "./optionalInput.js";
-import { resolveEnvironment } from "./resolveEnvironment.js";
+import {
+  type NamedEnvironment,
+  resolveEnvironment,
+} from "./resolveEnvironment.js";
 import { urlSchema } from "./types.js";
 
 const defaultQawolfBaseUrl = "https://app.qawolf.com";
@@ -35,7 +38,13 @@ export type ValidatedInput = {
   apiKey: string;
   providerDeploymentId: ProviderDeploymentIdSource;
   qawolfBaseUrl: string;
-  report: Omit<ReportDeploymentParams, "providerDeploymentId">;
+  report: Omit<
+    ReportDeploymentParams,
+    "environment" | "providerDeploymentId"
+  > & {
+    environment: NamedEnvironment;
+  };
+  sendChanges: boolean;
 };
 
 export type ValidationResult =
@@ -113,6 +122,10 @@ export function validateInput(
     );
   }
 
+  const sendChanges = optionalInput("send-changes") ?? "false";
+  if (sendChanges !== "true" && sendChanges !== "false")
+    return invalid("'send-changes' input must be true or false");
+
   const { owner, repo } = github.context.repo;
   const environment = resolveEnvironment({
     owner,
@@ -149,5 +162,6 @@ export function validateInput(
       status: status.data,
       workspaceId,
     },
+    sendChanges: sendChanges === "true",
   };
 }

@@ -1,44 +1,5 @@
-import { jest } from "@jest/globals";
-
-import type { Dependencies } from "./runAction.js";
 import { runAction } from "./runAction.js";
-import type { ValidatedInput } from "./validateInput.js";
-
-const input: ValidatedInput = {
-  apiKey: "api-key",
-  providerDeploymentId: { discriminator: "staging", kind: "detect" },
-  qawolfBaseUrl: "https://qawolf.example",
-  report: {
-    environment: { name: "staging" },
-    metadata: { commitSha: "abc", repository: "owner/repo" },
-    status: "success",
-    workspaceId: "workspace-1",
-  },
-};
-
-const deployment = {
-  id: "deployment-1",
-  status: "success",
-  url: "https://qawolf.example/acme/environments/env/runs",
-} as const;
-
-function makeDependencies() {
-  const deps = {
-    detectProviderDeploymentId: jest.fn<
-      Dependencies["detectProviderDeploymentId"]
-    >(() => ({
-      ci: "github",
-      id: "18273645-2-deploy:staging",
-      outcome: "detected",
-    })),
-    log: { error: jest.fn(), info: jest.fn(), warn: jest.fn() },
-    reportStatus: jest.fn<Dependencies["reportStatus"]>(async () => ({
-      deployment,
-      outcome: "reported",
-    })),
-  };
-  return deps;
-}
+import { deployment, input, makeDependencies } from "./runAction.test-setup.js";
 
 describe("runAction", () => {
   it("reports the deployment under the detected id", async () => {
@@ -55,6 +16,7 @@ describe("runAction", () => {
       ...input.report,
       providerDeploymentId: "18273645-2-deploy:staging",
     });
+    expect(deps.collectChanges).not.toHaveBeenCalled();
   });
 
   it("reports the builds of the deployment", async () => {

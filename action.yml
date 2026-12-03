@@ -50,6 +50,10 @@ inputs:
   variables:
     description: "JSON-formatted environment variables for the runs this deployment requests. Replaces the values stored by earlier reports of the same deployment."
     required: false
+  send-changes:
+    description: "Set to true to send the deployment's changes, the commits since the one QA Wolf last saw deployed to the environment, compared through the GitHub API with the GITHUB_TOKEN set in the step's env. Needs no checkout. Falls back to the commits a push event lists. A problem collecting them never fails the step."
+    required: false
+    default: "false"
   qawolf-base-url:
     description: "The base URL of the QA Wolf API."
     required: false

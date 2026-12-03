@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type {
+  DeploymentChanges,
   DetectedProviderDeploymentId,
   DetectProviderDeploymentIdOptions,
   LogDriver,
@@ -8,10 +9,15 @@ import type {
   ReportDeploymentResult,
   ReportedDeployment,
 } from "@qawolf/ci-sdk";
+import { stringifyUnknown } from "@qawolf/ci-utils";
 
 import type { ValidatedInput } from "./validateInput.js";
 
 export type Dependencies = {
+  /** Resolves when collecting the changes has taken too long; the deployment is then reported without them. */
+  changesDeadline: () => Promise<void>;
+  /** Only called with `send-changes`; a throw is logged and the deployment is reported without changes. */
+  collectChanges: () => Promise<DeploymentChanges | undefined>;
   detectProviderDeploymentId: (
     options: DetectProviderDeploymentIdOptions,
   ) => DetectedProviderDeploymentId;
@@ -99,6 +105,27 @@ function resolveProviderDeploymentId(
   }
 }
 
+async function changesToSend(
+  input: ValidatedInput,
+  deps: Dependencies,
+): Promise<DeploymentChanges | undefined> {
+  if (!input.sendChanges) return undefined;
+  try {
+    const timedOut = deps.changesDeadline().then(() => "timed-out" as const);
+    const collected = await Promise.race([deps.collectChanges(), timedOut]);
+    if (collected !== "timed-out") return collected;
+    deps.log.warn(
+      "⚠️ Collecting this deployment's changes took too long, so it's reported without them.",
+    );
+    return undefined;
+  } catch (error) {
+    deps.log.warn(
+      `⚠️ Couldn't collect this deployment's changes, so it's reported without them: ${stringifyUnknown(error) ?? "unknown error"}`,
+    );
+    return undefined;
+  }
+}
+
 export async function runAction(
   input: ValidatedInput,
   deps: Dependencies,
@@ -110,13 +137,22 @@ export async function runAction(
   if (typeof providerDeploymentId !== "string")
     return failed(providerDeploymentId.error);
 
+  const changes = await changesToSend(input, deps);
   deps.log.info(
     `Reporting deployment ${providerDeploymentId} as ${input.report.status} to QA Wolf.`,
   );
-  const result = await deps.reportStatus({
-    ...input.report,
-    providerDeploymentId,
-  });
+  const report = { ...input.report, providerDeploymentId };
+  const first = await deps.reportStatus(
+    changes ? { ...report, changes } : report,
+  );
+  // A refused report with changes is sent again without them, in case they're why.
+  const refusedChanges = changes && first.outcome === "invalid-request";
+  if (refusedChanges) {
+    deps.log.warn(
+      `⚠️ QA Wolf refused the report${first.message ? ` (${first.message})` : ""}; sending it again without changes.`,
+    );
+  }
+  const result = refusedChanges ? await deps.reportStatus(report) : first;
   if (result.outcome !== "reported")
     return failed(describeReportFailure(result));
 

@@ -29,6 +29,13 @@ describe("validateInput rejections", () => {
     );
   });
 
+  it("rejects a send-changes that isn't true or false", () => {
+    expectRejection(
+      { "send-changes": "yes" },
+      "'send-changes' input must be true or false",
+    );
+  });
+
   it("rejects the removed deployment-type input", () => {
     expectRejection(
       { "deployment-type": "production", environment: "" },

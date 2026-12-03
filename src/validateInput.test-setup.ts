@@ -12,6 +12,7 @@ export const defaultInputs: Record<string, string> = {
   "pull-request-number": "123",
   "qawolf-api-key": "test-api-key",
   "qawolf-base-url": "https://qawolf.example",
+  "send-changes": "",
   service: "",
   sha: "test-sha",
   status: "success",

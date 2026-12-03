@@ -4,7 +4,7 @@ import { optionalInput } from "./optionalInput.js";
 import { pullRequestEnvironmentAlias } from "./pullRequestEnvironmentAlias.js";
 
 type Environment = NonNullable<ReportDeploymentParams["environment"]>;
-type NamedEnvironment = Extract<Environment, { name: string }>;
+export type NamedEnvironment = Extract<Environment, { name: string }>;
 
 /**
  * Answers the environment to report into. Without an `environment` input the

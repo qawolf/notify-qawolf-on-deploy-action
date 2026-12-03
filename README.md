@@ -75,6 +75,10 @@ When omitted, the action derives the id from the workflow run id, the run attemp
 
 Set it when one job definition deploys the same environment more than once at a time, such as a `strategy.matrix` leg. The derived id is composed from the workflow run, the run attempt and the job name, and every leg of a matrix shares all three, so without an id of your own the legs report into one deployment, only the first `success` evaluates triggers, and the rest start nothing while the workflow stays green. See [deploying from a matrix](#deploying-from-a-matrix).
 
+### `send-changes`
+
+Set to `true` to send the deployment's changes, the commits and pull requests it ships, with the report. QA Wolf uses them to pick the flows that test what changed, including commits pushed straight to a branch, deployments of a specific commit, and repositories QA Wolf's code host integration doesn't read. Defaults to `false`, which reports the deployment exactly as before. See [sending the deployment's changes](#sending-the-deployments-changes).
+
 ### `qawolf-base-url`
 
 The base URL of the QA Wolf API. Defaults to `https://app.qawolf.com`.
@@ -352,6 +356,37 @@ builds: |
   ${{ steps.android.outputs.build-id }}
   ${{ steps.ios.outputs.build-id }}
 ```
+
+### Sending the deployment's changes
+
+With `send-changes: true`, the action collects the commits since the commit QA Wolf last saw deployed to the environment from this repository, and sends them with the report. It needs `GITHUB_TOKEN` in the step's `env`, with permission to read the repository's contents and pull requests:
+
+```yml
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Notify QA Wolf of deployment
+        uses: qawolf/notify-qawolf-on-deploy-action@v3
+        env:
+          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+        with:
+          qawolf-api-key: "${{ secrets.QAWOLF_API_KEY }}"
+          workspace-id: "your-workspace-id"
+          environment: staging
+          deployment-url: "https://staging.example.com"
+          send-changes: true
+```
+
+- **No checkout needed.** The action compares the two commits through your GitHub server's API with the workflow's own token. It doesn't need a clone of the repository or a deeper `fetch-depth`, and it never reads or runs anything from a checkout. A force push or a new branch is compared from where the two commits meet.
+- **When it can't compare**, such as on the environment's first deployment or without `GITHUB_TOKEN`, it sends the commits the `push` event lists instead, when that push is the deployed commit, leaving out ones the repository already had, such as a merged pull request's own commits, unless the push brings no new commit, as when a branch is fast-forwarded to another's. The event doesn't say which commits are on the branch's first-parent line, so a pushed merge of another branch can bring its new commits along as changes of their own. On other events it sends no changes.
+- **What's sent.** For each commit or merged pull request: its title, its message or description, and the file paths it changed. Never code or diffs. Secrets QA Wolf recognizes, such as tokens, are removed before anything leaves the job, and a file path holding one is left out. At most the 250 newest changes are sent, from up to the newest 300 commits. The changed paths of the 50 newest commits are read through the API when the push event doesn't list them, one request each, with a renamed file's old and new paths. When QA Wolf doesn't read the repository's pull requests itself, the pull requests behind the 50 newest commits are looked up with the same token, so they are sent with their titles and descriptions.
+- **Where the token goes.** Only to the API of the GitHub server the workflow runs on (`GITHUB_API_URL`), over https. It's never sent to QA Wolf and never printed.
+- **It never fails the step.** When collecting the changes goes wrong, or takes more than 3 minutes, the log says why, and the deployment is still reported without them. If QA Wolf refuses the changes, the deployment is reported again without them.
+- **`pull_request_target` workflows.** These run with your repository's secrets and a token that can write, for pull requests from anyone, including forks. The action reads only the commits' text through the API, and never runs code from the pull request. Don't add a step that runs code from the pull request's checkout before it, and keep in mind that the commit messages and pull request descriptions sent are written by whoever opened the pull request.
 
 ### Reading the outputs from a subsequent step (optional)
 

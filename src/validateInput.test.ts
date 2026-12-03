@@ -36,8 +36,14 @@ describe("validateInput", () => {
         status: "success",
         workspaceId: "workspace-1",
       },
+      sendChanges: false,
     });
     expect(mockWarning).not.toHaveBeenCalled();
+  });
+
+  it("sends changes when send-changes is true", () => {
+    mockInputs({ "send-changes": "true" });
+    expect(validateInput(undefined)).toMatchObject({ sendChanges: true });
   });
 
   it("falls back to the event data and the default base url", () => {

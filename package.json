@@ -1,29 +1,29 @@
 {
   "name": "@qawolf/notify-qawolf-on-deploy-action",
-  "version": "v3.2.0",
+  "version": "v3.3.0",
   "private": false,
   "type": "module",
   "sideEffects": false,
   "main": "dist/index.js",
   "scripts": {
     "build": "rm -rf ./dist && node esbuild.mjs",
-    "lint:ci": "npm run lint:first-half; FIRST_HALF_EXIT=$?; npm run lint:second-half && exit $FIRST_HALF_EXIT",
-    "lint:dev": "npm run lint:first-half",
-    "lint:first-half": "oxlint . --fix --quiet --report-unused-disable-directives --type-aware && oxfmt --write .",
+    "lint:ci": "pnpm run lint:first-half; FIRST_HALF_EXIT=$?; pnpm run lint:second-half && exit $FIRST_HALF_EXIT",
+    "lint:dev": "pnpm run lint:first-half",
+    "lint:first-half": "oxfmt --write . && { oxlint . --fix --quiet --report-unused-disable-directives --type-aware || { oxfmt --write . && oxlint . --fix --quiet --report-unused-disable-directives --type-aware; }; } && oxfmt --write .",
     "lint:second-half": "rev-dep config run",
     "test": "NODE_OPTIONS=\"--experimental-vm-modules\" NODE_NO_WARNINGS=1 jest --passWithNoTests",
-    "test:watch": "npm run test -- --watch",
-    "tsc:check": "tsc"
+    "test:watch": "pnpm run test --watch",
+    "tsc:check": "tsrs"
   },
   "dependencies": {
     "@actions/core": "^2.0.3",
     "@actions/github": "^9.1.1",
     "@octokit/openapi-webhooks-types": "^12.1.0",
-    "@qawolf/ci-sdk": ">=3.1.0",
+    "@qawolf/ci-sdk": ">=3.11.0",
     "@qawolf/ci-utils": "*",
     "slugify": "^1.6.9",
     "tslib": "^2.6.2",
-    "zod": "^4.1.11"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
