@@ -50,8 +50,11 @@ inputs:
   variables:
     description: "JSON-formatted environment variables for the runs this deployment requests. Replaces the values stored by earlier reports of the same deployment."
     required: false
+  changes:
+    description: "Which changes to send with the report, so QA Wolf can pick the flows that test them: none (the default), since-last-deploy for the commits since the one QA Wolf last saw deployed to the environment, or pull-request for the pull request this deployment builds, from the event or pull-request-number, as one change. Both read through the GitHub API with the GITHUB_TOKEN set in the step's env, and need no checkout. A problem collecting them never fails the step."
+    required: false
   send-changes:
-    description: "Set to true to send the deployment's changes, the commits since the one QA Wolf last saw deployed to the environment, compared through the GitHub API with the GITHUB_TOKEN set in the step's env. Needs no checkout. Falls back to the commits a push event lists. A problem collecting them never fails the step."
+    description: "Deprecated: use changes: since-last-deploy. Set to true to send the commits since the one QA Wolf last saw deployed to the environment. Only true conflicts with changes."
     required: false
     default: "false"
   qawolf-base-url:

@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ReportDeploymentParams } from "@qawolf/ci-sdk";
 import { jsonEnvironmentVariablesSchema } from "@qawolf/ci-utils";
 
+import { type ChangesToSend, changesInput } from "./changesInput.js";
 import type { RelevantEventData } from "./extractRelevantDataFromEvent/index.js";
 import { optionalInput } from "./optionalInput.js";
 import {
@@ -36,6 +37,7 @@ export type ProviderDeploymentIdSource =
 
 export type ValidatedInput = {
   apiKey: string;
+  changes: ChangesToSend;
   providerDeploymentId: ProviderDeploymentIdSource;
   qawolfBaseUrl: string;
   report: Omit<
@@ -44,7 +46,6 @@ export type ValidatedInput = {
   > & {
     environment: NamedEnvironment;
   };
-  sendChanges: boolean;
 };
 
 export type ValidationResult =
@@ -122,9 +123,8 @@ export function validateInput(
     );
   }
 
-  const sendChanges = optionalInput("send-changes") ?? "false";
-  if (sendChanges !== "true" && sendChanges !== "false")
-    return invalid("'send-changes' input must be true or false");
+  const changes = changesInput();
+  if (changes.type === "invalid") return invalid(changes.error);
 
   const { owner, repo } = github.context.repo;
   const environment = resolveEnvironment({
@@ -143,6 +143,7 @@ export function validateInput(
 
   return {
     apiKey,
+    changes: changes.changes,
     isValid: true,
     providerDeploymentId,
     qawolfBaseUrl: qawolfBaseUrl.data,
@@ -162,6 +163,5 @@ export function validateInput(
       status: status.data,
       workspaceId,
     },
-    sendChanges: sendChanges === "true",
   };
 }

@@ -11,6 +11,7 @@ import { coreLogDriver, stringifyUnknown } from "@qawolf/ci-utils";
 import packageJson from "../package.json" with { type: "json" };
 
 import { collectChanges } from "./changes/collectChanges.js";
+import { collectPullRequestChanges } from "./changes/collectPullRequestChanges.js";
 import { env } from "./env.js";
 import { extractRelevantDataFromEvent } from "./extractRelevantDataFromEvent/index.js";
 import { runAction } from "./runAction.js";
@@ -41,7 +42,7 @@ async function runGitHubAction() {
     // The action reads no clone, so git never runs in the workspace.
     { git: refuseGit, log: coreLogDriver },
   );
-  if (validationResult.sendChanges && env.GITHUB_TOKEN)
+  if (validationResult.changes !== "none" && env.GITHUB_TOKEN)
     core.setSecret(env.GITHUB_TOKEN);
   // Collecting the changes gets its own SDK, whose requests all end at the deadline.
   const collecting = new AbortController();
@@ -66,34 +67,49 @@ async function runGitHubAction() {
           resolve();
         }, changesBudgetMs).unref();
       }),
-    collectChanges: () =>
-      collectChanges(
-        {
-          collectDeployChanges: collectingSdk.deployment.collectDeployChanges,
-          fetch: abortable,
-          findLastDeployedCommit:
-            collectingSdk.deployment.findLastDeployedCommit,
-          log: coreLogDriver,
-          signal: collecting.signal,
-        },
-        {
-          apiUrl: process.env.GITHUB_API_URL,
-          commitSha: report.metadata?.commitSha,
-          environmentName: report.environment.name,
-          event: {
-            eventName: github.context.eventName,
-            payload: github.context.payload,
-          },
-          repository: {
-            name: github.context.repo.repo,
-            owner: github.context.repo.owner,
-          },
-          service: report.service,
-          token: env.GITHUB_TOKEN,
-          userAgent,
-          workspaceId: report.workspaceId,
-        },
-      ),
+    collectChanges: (changes) =>
+      changes === "pull-request"
+        ? collectPullRequestChanges(
+            {
+              collectDeployChanges:
+                collectingSdk.deployment.collectDeployChanges,
+              log: coreLogDriver,
+            },
+            {
+              eventName: github.context.eventName,
+              pullRequestNumber: report.metadata?.pullRequestNumber,
+              token: env.GITHUB_TOKEN,
+              workspaceId: report.workspaceId,
+            },
+          )
+        : collectChanges(
+            {
+              collectDeployChanges:
+                collectingSdk.deployment.collectDeployChanges,
+              fetch: abortable,
+              findLastDeployedCommit:
+                collectingSdk.deployment.findLastDeployedCommit,
+              log: coreLogDriver,
+              signal: collecting.signal,
+            },
+            {
+              apiUrl: process.env.GITHUB_API_URL,
+              commitSha: report.metadata?.commitSha,
+              environmentName: report.environment.name,
+              event: {
+                eventName: github.context.eventName,
+                payload: github.context.payload,
+              },
+              repository: {
+                name: github.context.repo.repo,
+                owner: github.context.repo.owner,
+              },
+              service: report.service,
+              token: env.GITHUB_TOKEN,
+              userAgent,
+              workspaceId: report.workspaceId,
+            },
+          ),
     detectProviderDeploymentId,
     log: coreLogDriver,
     reportStatus: deployment.reportStatus,

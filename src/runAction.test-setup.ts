@@ -5,6 +5,7 @@ import type { ValidatedInput } from "./validateInput.js";
 
 export const input: ValidatedInput = {
   apiKey: "api-key",
+  changes: "none",
   providerDeploymentId: { discriminator: "staging", kind: "detect" },
   qawolfBaseUrl: "https://qawolf.example",
   report: {
@@ -13,7 +14,6 @@ export const input: ValidatedInput = {
     status: "success",
     workspaceId: "workspace-1",
   },
-  sendChanges: false,
 };
 
 export const deployment = {

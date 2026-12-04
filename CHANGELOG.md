@@ -1,3 +1,9 @@
+## v3.4.0
+
+- New input `changes`, which picks the changes sent with the report: `none` (the default), `since-last-deploy`, or `pull-request`. With `pull-request`, the action sends the pull request this deployment builds as one change, its title, description and changed files, from the first deployment on. That fits pull request builds deployed into their own environment, where there's no earlier deployment to compare with. It reads the pull request through your GitHub server's API with the workflow's `GITHUB_TOKEN`, from the event or `pull-request-number`. When the deployment names no single pull request, such as on a `merge_group` event, it's reported without changes and the log says why. See [sending the deployment's changes](./README.md#sending-the-deployments-changes).
+- `send-changes` is deprecated. Replace `send-changes: true` with `changes: since-last-deploy`, which sends the same changes. On pull request builds, use `changes: pull-request`. `send-changes: true` keeps working, with a warning, and setting it together with `changes` is rejected.
+- Workflows that set neither input work exactly as before.
+
 ## v3.3.0
 
 - New input `send-changes`. Set it to `true` and the action sends the deployment's changes, the commits and pull requests it ships, so QA Wolf can pick the flows that test what changed, even for commits pushed straight to a branch or repositories its code host integration doesn't read. It compares the commit QA Wolf last saw deployed to the environment with the deployed one through your GitHub server's API, using the workflow's `GITHUB_TOKEN`, so it needs no checkout. When it can't compare, it sends the commits the `push` event lists. A problem collecting the changes never fails the step: the deployment is still reported, without them. It defaults to `false`, so workflows that don't set it work exactly as before. See [sending the deployment's changes](./README.md#sending-the-deployments-changes).

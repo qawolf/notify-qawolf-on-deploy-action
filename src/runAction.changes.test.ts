@@ -5,13 +5,13 @@ const changes = {
   items: [{ kind: "commit" as const, sha: "abc", title: "Fix checkout" }],
 };
 
-describe("runAction with send-changes", () => {
+describe("runAction with changes", () => {
   it("reports the deployment with the changes collected", async () => {
     const deps = makeDependencies();
     deps.collectChanges.mockResolvedValue(changes);
 
     await expect(
-      runAction({ ...input, sendChanges: true }, deps),
+      runAction({ ...input, changes: "since-last-deploy" }, deps),
     ).resolves.toEqual({ deployment, outcome: "reported" });
     expect(deps.reportStatus).toHaveBeenCalledWith({
       ...input.report,
@@ -20,12 +20,23 @@ describe("runAction with send-changes", () => {
     });
   });
 
+  it.each(["since-last-deploy", "pull-request"] as const)(
+    "collects the changes %s asks for",
+    async (asked) => {
+      const deps = makeDependencies();
+
+      await runAction({ ...input, changes: asked }, deps);
+
+      expect(deps.collectChanges).toHaveBeenCalledWith(asked);
+    },
+  );
+
   it("reports the deployment without changes when none were collected", async () => {
     const deps = makeDependencies();
 
-    await runAction({ ...input, sendChanges: true }, deps);
+    await runAction({ ...input, changes: "since-last-deploy" }, deps);
 
-    expect(deps.collectChanges).toHaveBeenCalled();
+    expect(deps.collectChanges).toHaveBeenCalledWith("since-last-deploy");
     expect(deps.reportStatus.mock.calls[0]?.[0]).not.toHaveProperty("changes");
   });
 
@@ -34,7 +45,7 @@ describe("runAction with send-changes", () => {
     deps.collectChanges.mockRejectedValue(Error("GitHub is down"));
 
     await expect(
-      runAction({ ...input, sendChanges: true }, deps),
+      runAction({ ...input, changes: "since-last-deploy" }, deps),
     ).resolves.toEqual({ deployment, outcome: "reported" });
     expect(deps.reportStatus.mock.calls[0]?.[0]).not.toHaveProperty("changes");
     expect(deps.log.warn).toHaveBeenCalledWith(
@@ -51,7 +62,7 @@ describe("runAction with send-changes", () => {
     });
 
     await expect(
-      runAction({ ...input, sendChanges: true }, deps),
+      runAction({ ...input, changes: "since-last-deploy" }, deps),
     ).resolves.toEqual({ deployment, outcome: "reported" });
     expect(deps.reportStatus).toHaveBeenCalledTimes(2);
     expect(deps.reportStatus.mock.calls[1]?.[0]).not.toHaveProperty("changes");
@@ -65,7 +76,7 @@ describe("runAction with send-changes", () => {
     });
 
     await expect(
-      runAction({ ...input, sendChanges: true }, deps),
+      runAction({ ...input, changes: "since-last-deploy" }, deps),
     ).resolves.toMatchObject({ outcome: "failed" });
     expect(deps.reportStatus).toHaveBeenCalledTimes(1);
   });
@@ -76,7 +87,7 @@ describe("runAction with send-changes", () => {
     deps.changesDeadline.mockResolvedValue();
 
     await expect(
-      runAction({ ...input, sendChanges: true }, deps),
+      runAction({ ...input, changes: "since-last-deploy" }, deps),
     ).resolves.toEqual({ deployment, outcome: "reported" });
     expect(deps.reportStatus.mock.calls[0]?.[0]).not.toHaveProperty("changes");
     expect(deps.log.warn).toHaveBeenCalledWith(

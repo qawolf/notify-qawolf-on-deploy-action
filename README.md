@@ -75,9 +75,19 @@ When omitted, the action derives the id from the workflow run id, the run attemp
 
 Set it when one job definition deploys the same environment more than once at a time, such as a `strategy.matrix` leg. The derived id is composed from the workflow run, the run attempt and the job name, and every leg of a matrix shares all three, so without an id of your own the legs report into one deployment, only the first `success` evaluates triggers, and the rest start nothing while the workflow stays green. See [deploying from a matrix](#deploying-from-a-matrix).
 
+### `changes`
+
+Which changes to send with the report: the commits and pull requests the deployment ships. QA Wolf uses them to pick the flows that test what changed, including commits pushed straight to a branch, deployments of a specific commit, and repositories QA Wolf's code host integration doesn't read.
+
+- `none`, the default: the deployment is reported without changes, exactly as before.
+- `since-last-deploy`: the commits since the one QA Wolf last saw deployed to the environment.
+- `pull-request`: the pull request this deployment builds, as one change. Use it on pull request builds, especially ones deployed into their own environment.
+
+See [sending the deployment's changes](#sending-the-deployments-changes).
+
 ### `send-changes`
 
-Set to `true` to send the deployment's changes, the commits and pull requests it ships, with the report. QA Wolf uses them to pick the flows that test what changed, including commits pushed straight to a branch, deployments of a specific commit, and repositories QA Wolf's code host integration doesn't read. Defaults to `false`, which reports the deployment exactly as before. See [sending the deployment's changes](#sending-the-deployments-changes).
+Deprecated. Replace `send-changes: true` with `changes: since-last-deploy`, which sends the same changes. On pull request builds, use `changes: pull-request`. `send-changes: true` still works and logs a warning, but is rejected together with `changes`; `send-changes: false` is ignored.
 
 ### `qawolf-base-url`
 
@@ -359,7 +369,7 @@ builds: |
 
 ### Sending the deployment's changes
 
-With `send-changes: true`, the action collects the commits since the commit QA Wolf last saw deployed to the environment from this repository, and sends them with the report. It needs `GITHUB_TOKEN` in the step's `env`, with permission to read the repository's contents and pull requests:
+With `changes: since-last-deploy`, the action collects the commits since the commit QA Wolf last saw deployed to the environment from this repository, and sends them with the report. It needs `GITHUB_TOKEN` in the step's `env`, with permission to read the repository's contents and pull requests:
 
 ```yml
 jobs:
@@ -378,7 +388,7 @@ jobs:
           workspace-id: "your-workspace-id"
           environment: staging
           deployment-url: "https://staging.example.com"
-          send-changes: true
+          changes: since-last-deploy
 ```
 
 - **No checkout needed.** The action compares the two commits through your GitHub server's API with the workflow's own token. It doesn't need a clone of the repository or a deeper `fetch-depth`, and it never reads or runs anything from a checkout. A force push or a new branch is compared from where the two commits meet.
@@ -387,6 +397,53 @@ jobs:
 - **Where the token goes.** Only to the API of the GitHub server the workflow runs on (`GITHUB_API_URL`), over https. It's never sent to QA Wolf and never printed.
 - **It never fails the step.** When collecting the changes goes wrong, or takes more than 3 minutes, the log says why, and the deployment is still reported without them. If QA Wolf refuses the changes, the deployment is reported again without them.
 - **`pull_request_target` workflows.** These run with your repository's secrets and a token that can write, for pull requests from anyone, including forks. The action reads only the commits' text through the API, and never runs code from the pull request. Don't add a step that runs code from the pull request's checkout before it, and keep in mind that the commit messages and pull request descriptions sent are written by whoever opened the pull request.
+
+#### The pull request a deployment builds
+
+When each pull request is built and deployed into its own environment, there's no earlier deployment of that environment to compare with, so `since-last-deploy` sends nothing on the first deployment. With `changes: pull-request`, the action sends the pull request itself as one change instead: its title, description and changed files, from its base to its head, on every deployment:
+
+```yml
+on:
+  pull_request:
+    branches: ["release/**"]
+jobs:
+  notify:
+    # Pull requests from forks get no secrets, so they can't report here.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # ... build and deploy the app in a step with `id: deploy`
+      - name: Notify QA Wolf of deployment
+        uses: qawolf/notify-qawolf-on-deploy-action@v3
+        env:
+          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+        with:
+          qawolf-api-key: "${{ secrets.QAWOLF_API_KEY }}"
+          workspace-id: "your-workspace-id"
+          base-environment: staging
+          deployment-url: "${{ steps.deploy.outputs.url }}"
+          changes: pull-request
+```
+
+- **The environment.** Leaving `environment` out reports into the pull request's own ephemeral environment, named after the repository and the pull request number, so pull requests with the same number in two repositories never share one. See [without naming an environment](#trigger-action-on-pull_request-events-without-naming-an-environment).
+- **Pull requests from forks.** A `pull_request` run from a fork gets no secrets, so the example skips them. To report fork previews, report from a separate trusted workflow, such as one on `workflow_run`, as below.
+- **Which pull request.** The one the event carries, or `pull-request-number`. When the job runs on another event, such as `workflow_run`, name it with the inputs that already exist; the pull request's text and files are read by its number:
+
+  ```yml
+  pull-request-number: ${{ github.event.workflow_run.pull_requests[0].number }}
+  sha: ${{ github.event.workflow_run.head_sha }}
+  branch: ${{ github.event.workflow_run.head_branch }}
+  ```
+
+  `workflow_run.pull_requests` is empty for pull requests from forks, so those need the number passed another way.
+
+- **No pull request.** When the deployment names none, or on a `merge_group` event, whose commit holds several pull requests, the deployment is reported without changes and the log says why.
+- **Only the pull request.** Commits since the environment's last deployment aren't added, so another pull request merged into the base branch isn't read as this one's change. Each deployment sends the whole pull request again, as it stands then.
+- **Limits.** At most 1000 changed file paths are sent, in up to 11 requests to the API. Never code or diffs, and secrets QA Wolf recognizes are removed from the text first.
+- **When QA Wolf reads the repository's pull requests itself**, through its code host integration, the pull request isn't read or sent: QA Wolf reads it on its side.
 
 ### Reading the outputs from a subsequent step (optional)
 
@@ -403,6 +460,10 @@ jobs:
       - name: Link to the runs
         run: echo "Runs appear at ${{ steps.notify-qa-wolf.outputs.deployment-url }}"
 ```
+
+## Upgrading from `send-changes`
+
+Replace `send-changes: true` with `changes: since-last-deploy`. On pull request builds, use `changes: pull-request`.
 
 ## Upgrading from v2
 

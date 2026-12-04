@@ -1,6 +1,6 @@
 {
   "name": "@qawolf/notify-qawolf-on-deploy-action",
-  "version": "v3.3.0",
+  "version": "v3.4.0",
   "private": false,
   "type": "module",
   "sideEffects": false,
@@ -19,7 +19,7 @@
     "@actions/core": "^2.0.3",
     "@actions/github": "^9.1.1",
     "@octokit/openapi-webhooks-types": "^12.1.0",
-    "@qawolf/ci-sdk": ">=3.11.0",
+    "@qawolf/ci-sdk": ">=3.12.0",
     "@qawolf/ci-utils": "*",
     "slugify": "^1.6.9",
     "tslib": "^2.6.2",

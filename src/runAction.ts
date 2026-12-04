@@ -11,13 +11,16 @@ import type {
 } from "@qawolf/ci-sdk";
 import { stringifyUnknown } from "@qawolf/ci-utils";
 
+import type { ChangesToSend } from "./changesInput.js";
 import type { ValidatedInput } from "./validateInput.js";
 
 export type Dependencies = {
   /** Resolves when collecting the changes has taken too long; the deployment is then reported without them. */
   changesDeadline: () => Promise<void>;
-  /** Only called with `send-changes`; a throw is logged and the deployment is reported without changes. */
-  collectChanges: () => Promise<DeploymentChanges | undefined>;
+  /** Only called when changes are asked for; a throw is logged and the deployment is reported without changes. */
+  collectChanges: (
+    changes: Exclude<ChangesToSend, "none">,
+  ) => Promise<DeploymentChanges | undefined>;
   detectProviderDeploymentId: (
     options: DetectProviderDeploymentIdOptions,
   ) => DetectedProviderDeploymentId;
@@ -109,10 +112,13 @@ async function changesToSend(
   input: ValidatedInput,
   deps: Dependencies,
 ): Promise<DeploymentChanges | undefined> {
-  if (!input.sendChanges) return undefined;
+  if (input.changes === "none") return undefined;
   try {
     const timedOut = deps.changesDeadline().then(() => "timed-out" as const);
-    const collected = await Promise.race([deps.collectChanges(), timedOut]);
+    const collected = await Promise.race([
+      deps.collectChanges(input.changes),
+      timedOut,
+    ]);
     if (collected !== "timed-out") return collected;
     deps.log.warn(
       "⚠️ Collecting this deployment's changes took too long, so it's reported without them.",
